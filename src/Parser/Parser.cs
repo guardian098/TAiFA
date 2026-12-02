@@ -1,14 +1,23 @@
 ﻿using System.Globalization;
 
+using Ast;
+
 using Lexems;
-using VirtualMachine;
 
 namespace Parser;
 
 public sealed class Parser
 {
+    private static readonly Dictionary<string, int> BuiltinArities = new Dictionary<string, int>
+    {
+        { "sqrt", 1 },
+        { "abs", 1 },
+        { "min", 2 },
+        { "max", 2 },
+        { "readInt", 0 },
+    };
+
     private readonly IReadOnlyList<Token> _tokens;
-    private readonly List<Instruction> _instructions;
     private int _index;
 
     private Token _current;
@@ -31,22 +40,25 @@ public sealed class Parser
         }
 
         _tokens = tokens;
-        _instructions = new List<Instruction>();
         _index = 0;
         _current = _tokens[_index];
     }
 
     /// <summary>
-    /// Разбирает программу.
+    /// Разбирает программу и строит её AST.
     /// Правило:
-    ///     program = main_function ;
+    ///     program = main_function, EOF ;
     /// </summary>
-    public List<Instruction> ParseProgram()
+    public Program ParseProgram()
     {
-        ParseMainFunction();
+        List<Declaration> declarations = new List<Declaration>
+        {
+            ParseMainFunction(),
+        };
+
         Match(TokenType.EndOfFile);
 
-        return _instructions;
+        return new Program(declarations);
     }
 
     /// <summary>
@@ -54,7 +66,7 @@ public sealed class Parser
     /// Правило:
     ///     main_function = "void", "main", "(", ")", block ;
     /// </summary>
-    private void ParseMainFunction()
+    private FunctionDeclaration ParseMainFunction()
     {
         Match(TokenType.VoidKeyword);
 
@@ -66,7 +78,8 @@ public sealed class Parser
 
         Match(TokenType.LeftParenthesis);
         Match(TokenType.RightParenthesis);
-        ParseBlock();
+
+        return new FunctionDeclaration("main", ParseBlock());
     }
 
     /// <summary>
@@ -74,16 +87,19 @@ public sealed class Parser
     /// Правило:
     ///     block = "{", { statement }, "}" ;
     /// </summary>
-    private void ParseBlock()
+    private BlockStatement ParseBlock()
     {
         Match(TokenType.LeftBrace);
 
+        List<Statement> statements = new List<Statement>();
         while (_current.Type != TokenType.RightBrace && _current.Type != TokenType.EndOfFile)
         {
-            ParseStatement();
+            statements.Add(ParseStatement());
         }
 
         Match(TokenType.RightBrace);
+
+        return new BlockStatement(statements);
     }
 
     /// <summary>
@@ -91,16 +107,14 @@ public sealed class Parser
     /// Правило:
     ///     statement = print_statement | expression_statement ;
     /// </summary>
-    private void ParseStatement()
+    private Statement ParseStatement()
     {
         if (IsIdentifier("print"))
         {
-            ParsePrintStatement();
+            return ParsePrintStatement();
         }
-        else
-        {
-            ParseExpressionStatement();
-        }
+
+        return ParseExpressionStatement();
     }
 
     /// <summary>
@@ -108,15 +122,15 @@ public sealed class Parser
     /// Правило:
     ///     print_statement = "print", "(", expression, ")", ";" ;
     /// </summary>
-    private void ParsePrintStatement()
+    private PrintStatement ParsePrintStatement()
     {
         Advance();
         Match(TokenType.LeftParenthesis);
-        ParseExpression();
+        Expression value = ParseExpression();
         Match(TokenType.RightParenthesis);
         Match(TokenType.Semicolon);
 
-        _instructions.Add(new Instruction(OpCode.Print));
+        return new PrintStatement(value);
     }
 
     /// <summary>
@@ -124,12 +138,12 @@ public sealed class Parser
     /// Правило:
     ///     expression_statement = expression, ";" ;
     /// </summary>
-    private void ParseExpressionStatement()
+    private ExpressionStatement ParseExpressionStatement()
     {
-        ParseExpression();
+        Expression expression = ParseExpression();
         Match(TokenType.Semicolon);
 
-        _instructions.Add(new Instruction(OpCode.Pop));
+        return new ExpressionStatement(expression);
     }
 
     /// <summary>
@@ -137,9 +151,9 @@ public sealed class Parser
     /// Правило:
     ///     expression = additive_expression ;
     /// </summary>
-    private void ParseExpression()
+    private Expression ParseExpression()
     {
-        ParseAdditiveExpression();
+        return ParseAdditiveExpression();
     }
 
     /// <summary>
@@ -148,27 +162,26 @@ public sealed class Parser
     ///     additive_expression = multiplicative_expression,
     ///         { ( "+" | "-" ), multiplicative_expression } ;
     /// </summary>
-    private void ParseAdditiveExpression()
+    private Expression ParseAdditiveExpression()
     {
-        ParseMultiplicativeExpression();
+        Expression left = ParseMultiplicativeExpression();
+
         while (true)
         {
             switch (_current.Type)
             {
                 case TokenType.Plus:
                     Advance();
-                    ParseMultiplicativeExpression();
-                    _instructions.Add(new Instruction(OpCode.Add));
+                    left = new BinaryExpression(BinaryOperator.Add, left, ParseMultiplicativeExpression());
                     break;
 
                 case TokenType.Minus:
                     Advance();
-                    ParseMultiplicativeExpression();
-                    _instructions.Add(new Instruction(OpCode.Sub));
+                    left = new BinaryExpression(BinaryOperator.Subtract, left, ParseMultiplicativeExpression());
                     break;
 
                 default:
-                    return;
+                    return left;
             }
         }
     }
@@ -179,33 +192,31 @@ public sealed class Parser
     ///     multiplicative_expression = unary_expression,
     ///         { ( "*" | "/" | "%" ), unary_expression } ;
     /// </summary>
-    private void ParseMultiplicativeExpression()
+    private Expression ParseMultiplicativeExpression()
     {
-        ParseUnaryExpression();
+        Expression left = ParseUnaryExpression();
+
         while (true)
         {
             switch (_current.Type)
             {
                 case TokenType.Star:
                     Advance();
-                    ParseUnaryExpression();
-                    _instructions.Add(new Instruction(OpCode.Mul));
+                    left = new BinaryExpression(BinaryOperator.Multiply, left, ParseUnaryExpression());
                     break;
 
                 case TokenType.Slash:
                     Advance();
-                    ParseUnaryExpression();
-                    _instructions.Add(new Instruction(OpCode.Div));
+                    left = new BinaryExpression(BinaryOperator.Divide, left, ParseUnaryExpression());
                     break;
 
                 case TokenType.Percent:
                     Advance();
-                    ParseUnaryExpression();
-                    _instructions.Add(new Instruction(OpCode.Mod));
+                    left = new BinaryExpression(BinaryOperator.Modulo, left, ParseUnaryExpression());
                     break;
 
                 default:
-                    return;
+                    return left;
             }
         }
     }
@@ -216,24 +227,20 @@ public sealed class Parser
     ///     unary_expression = ( "+" | "-" ), unary_expression
     ///         | primary_expression ;
     /// </summary>
-    private void ParseUnaryExpression()
+    private Expression ParseUnaryExpression()
     {
         switch (_current.Type)
         {
             case TokenType.Plus:
                 Advance();
-                ParseUnaryExpression();
-                break;
+                return new UnaryExpression(UnaryOperator.Plus, ParseUnaryExpression());
 
             case TokenType.Minus:
                 Advance();
-                ParseUnaryExpression();
-                _instructions.Add(new Instruction(OpCode.Neg));
-                break;
+                return new UnaryExpression(UnaryOperator.Minus, ParseUnaryExpression());
 
             default:
-                ParsePrimaryExpression();
-                break;
+                return ParsePrimaryExpression();
         }
     }
 
@@ -242,66 +249,29 @@ public sealed class Parser
     /// Правило:
     ///     primary_expression = integer_literal
     ///         | "(", expression, ")"
-    ///         | sqrt_call
-    ///         | abs_call
-    ///         | min_call
-    ///         | max_call
-    ///         | read_int_call ;
+    ///         | sqrt_call | abs_call | min_call | max_call | read_int_call ;
     /// </summary>
-    private void ParsePrimaryExpression()
+    private Expression ParsePrimaryExpression()
     {
         switch (_current.Type)
         {
             case TokenType.IntLiteral:
                 {
-                    int value = _current.Value!.Value is int number
-                        ? number
-                        : int.Parse(_current.Value.ToString(), CultureInfo.InvariantCulture);
+                    int value = (int)_current.Value!.Value;
                     Advance();
-                    _instructions.Add(new Instruction(OpCode.Push, value));
+                    return new IntLiteralExpression(value);
                 }
-
-                break;
 
             case TokenType.LeftParenthesis:
-                Advance();
-                ParseExpression();
-                Match(TokenType.RightParenthesis);
-                break;
-
-            case TokenType.Identifier:
                 {
-                    string functionName = _current.Value?.ToString() ?? string.Empty;
-
-                    switch (functionName)
-                    {
-                        case "sqrt":
-                            ParseSqrtCall();
-                            break;
-
-                        case "abs":
-                            ParseAbsCall();
-                            break;
-
-                        case "min":
-                            ParseMinCall();
-                            break;
-
-                        case "max":
-                            ParseMaxCall();
-                            break;
-
-                        case "readInt":
-                            ParseReadIntCall();
-                            break;
-
-                        default:
-                            throw new ParserException(
-                                $"Unexpected identifier '{functionName}' where expected one of: sqrt, abs, min, max, readInt");
-                    }
+                    Advance();
+                    Expression expression = ParseExpression();
+                    Match(TokenType.RightParenthesis);
+                    return expression;
                 }
 
-                break;
+            case TokenType.Identifier:
+                return ParseCallExpression();
 
             default:
                 throw new ParserException(
@@ -310,81 +280,48 @@ public sealed class Parser
     }
 
     /// <summary>
-    /// Разбирает вызов функции sqrt.
-    /// Правило:
+    /// Разбирает вызов встроенной функции.
+    /// Правила:
     ///     sqrt_call = "sqrt", "(", expression, ")" ;
-    /// </summary>
-    private void ParseSqrtCall()
-    {
-        Advance();
-        Match(TokenType.LeftParenthesis);
-        ParseExpression();
-        Match(TokenType.RightParenthesis);
-
-        _instructions.Add(new Instruction(OpCode.Sqrt));
-    }
-
-    /// <summary>
-    /// Разбирает вызов функции abs.
-    /// Правило:
     ///     abs_call = "abs", "(", expression, ")" ;
-    /// </summary>
-    private void ParseAbsCall()
-    {
-        Advance();
-        Match(TokenType.LeftParenthesis);
-        ParseExpression();
-        Match(TokenType.RightParenthesis);
-
-        _instructions.Add(new Instruction(OpCode.Abs));
-    }
-
-    /// <summary>
-    /// Разбирает вызов функции min.
-    /// Правило:
     ///     min_call = "min", "(", expression, ",", expression, ")" ;
-    /// </summary>
-    private void ParseMinCall()
-    {
-        Advance();
-        Match(TokenType.LeftParenthesis);
-        ParseExpression();
-        Match(TokenType.Comma);
-        ParseExpression();
-        Match(TokenType.RightParenthesis);
-
-        _instructions.Add(new Instruction(OpCode.Min));
-    }
-
-    /// <summary>
-    /// Разбирает вызов функции max.
-    /// Правило:
     ///     max_call = "max", "(", expression, ",", expression, ")" ;
-    /// </summary>
-    private void ParseMaxCall()
-    {
-        Advance();
-        Match(TokenType.LeftParenthesis);
-        ParseExpression();
-        Match(TokenType.Comma);
-        ParseExpression();
-        Match(TokenType.RightParenthesis);
-
-        _instructions.Add(new Instruction(OpCode.Max));
-    }
-
-    /// <summary>
-    /// Разбирает вызов функции readInt.
-    /// Правило:
     ///     read_int_call = "readInt", "(", ")" ;
+    /// Имя функции и число аргументов проверяются по таблице встроенных функций.
     /// </summary>
-    private void ParseReadIntCall()
+    private CallExpression ParseCallExpression()
     {
-        Advance();
+        Token identifier = Match(TokenType.Identifier);
+        string name = identifier.Value!.ToString();
+
+        if (!BuiltinArities.TryGetValue(name, out int expectedCount))
+        {
+            throw new ParserException($"Unknown function '{name}'.");
+        }
+
         Match(TokenType.LeftParenthesis);
+
+        List<Expression> arguments = new List<Expression>();
+        if (_current.Type != TokenType.RightParenthesis)
+        {
+            arguments.Add(ParseExpression());
+
+            while (_current.Type == TokenType.Comma)
+            {
+                Advance();
+                arguments.Add(ParseExpression());
+            }
+        }
+
         Match(TokenType.RightParenthesis);
 
-        _instructions.Add(new Instruction(OpCode.Read));
+        if (arguments.Count != expectedCount)
+        {
+            throw new ParserException(
+                $"Function '{name}' expects {expectedCount.ToString(CultureInfo.InvariantCulture)} argument(s) but got {arguments.Count.ToString(CultureInfo.InvariantCulture)}.");
+        }
+
+        return new CallExpression(name, arguments);
     }
 
     /// <summary>

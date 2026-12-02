@@ -150,6 +150,16 @@ public class VirtualMachineRuntimeErrorTest
             {
                 new List<Instruction>
                 {
+                    new Instruction(OpCode.Push, 7),
+                    new Instruction(OpCode.Push, -2),
+                    new Instruction(OpCode.Div),
+                    new Instruction(OpCode.Print),
+                },
+                "-3" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
                     new Instruction(OpCode.Push, -7),
                     new Instruction(OpCode.Push, 2),
                     new Instruction(OpCode.Mod),

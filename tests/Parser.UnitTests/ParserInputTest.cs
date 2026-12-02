@@ -1,28 +1,19 @@
-using System.Collections.Generic;
-
-using Lexems;
-using Parser;
-using VirtualMachine;
-
-using Xunit;
-
 namespace Parser.UnitTests;
 
 public class ParserInputTest
 {
     [Theory]
     [MemberData(nameof(GetReadIntData))]
-    public void CanParseReadInt(string code, List<Instruction> expected)
+    public void CanParseReadInt(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetReadIntErrorsData))]
     public void CanReportReadIntErrors(string code)
     {
-        Assert.Throws<ParserException>(() => Parse(code));
+        Assert.Throws<ParserException>(() => ParserTestHelper.Format(code));
     }
 
     public static TheoryData<string> GetReadIntErrorsData()
@@ -39,59 +30,16 @@ public class ParserInputTest
         };
     }
 
-    public static TheoryData<string, List<Instruction>> GetReadIntData()
+    public static TheoryData<string, string> GetReadIntData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { print(readInt()); }",
-                [
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Print)
-                ]
-            },
-            {
-                "void main() { readInt(); }",
-                [
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { print(readInt() + readInt() * 2); }",
-                [
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Mul),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Print)
-                ]
-            },
-            {
-                "void main() { -readInt(); }",
-                [
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { min(readInt(), 5); }",
-                [
-                    new Instruction(OpCode.Read),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Min),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
+            { "void main() { print(readInt()); }", "(func main {(print (readInt))})" },
+            { "void main() { readInt(); }", "(func main {(expr (readInt))})" },
+            { "void main() { print(readInt() + readInt() * 2); }", "(func main {(print (+ (readInt) (* (readInt) 2)))})" },
+            { "void main() { -readInt(); }", "(func main {(expr (- (readInt)))})" },
+            { "void main() { min(readInt(), 5); }", "(func main {(expr (min (readInt) 5))})" },
+            { "void main() { abs(readInt()); }", "(func main {(expr (abs (readInt)))})" },
         };
-    }
-
-    private static List<Instruction> Parse(string code)
-    {
-        List<Token> tokens = new List<Token>(Lexer.Tokenize(code));
-        Parser parser = new Parser(tokens);
-        return parser.ParseProgram();
     }
 }

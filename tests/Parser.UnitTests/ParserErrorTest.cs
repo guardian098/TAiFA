@@ -1,11 +1,4 @@
-using System;
-using System.Collections.Generic;
-
 using Lexems;
-using Parser;
-using VirtualMachine;
-
-using Xunit;
 
 namespace Parser.UnitTests;
 
@@ -15,13 +8,16 @@ public class ParserErrorTest
     [MemberData(nameof(GetSyntaxErrorsData))]
     public void CanReportSyntaxErrors(string code)
     {
-        Assert.Throws<ParserException>(() => Parse(code));
+        ParserException exception = Assert.Throws<ParserException>(() => ParserTestHelper.Parse(code));
+
+        Assert.NotEmpty(exception.Message);
+        Assert.DoesNotContain("Syntax error", exception.Message);
     }
 
     [Fact]
     public void ReportsUnknownFunctionName()
     {
-        ParserException exception = Assert.Throws<ParserException>(() => Parse("void main() { foo(1); }"));
+        ParserException exception = Assert.Throws<ParserException>(() => ParserTestHelper.Parse("void main() { foo(1); }"));
         Assert.Contains("foo", exception.Message);
     }
 
@@ -29,7 +25,7 @@ public class ParserErrorTest
     [MemberData(nameof(GetLexicalErrorsData))]
     public void CanReportLexicalErrors(string code)
     {
-        LexerException exception = Assert.Throws<LexerException>(() => Parse(code));
+        LexerException exception = Assert.Throws<LexerException>(() => ParserTestHelper.Parse(code));
         Assert.Contains("Invalid lexeme", exception.Message);
         Assert.DoesNotContain("Lexical error", exception.Message);
     }
@@ -55,7 +51,6 @@ public class ParserErrorTest
             { "void main(1) { }" },
             { "void main() {" },
             { "void main() { } 1" },
-            { "void main() { foo(1); }" },
             { "void main() { print; }" },
             { "void main() { 1 + ; }" },
             { "void main() { 1 2; }" },
@@ -63,6 +58,13 @@ public class ParserErrorTest
             { "void main() { print(1 2); }" },
             { "void main() { print(sqrt()); }" },
             { "void main() { min(1, 2, 3); }" },
+            { "void main() { 1 * / 2; }" },
+            { "void main() { print(; }" },
+            { "void main() { 7 + 3 }" },
+            { "void main() { ;; }" },
+            { "void main() { { } }" },
+            { "void main() { x; }" },
+            { "void main() { Print(1); }" },
         };
     }
 
@@ -74,12 +76,5 @@ public class ParserErrorTest
             { "void main() { print(123abc); }" },
             { "void main() { print(1 @ 2); }" },
         };
-    }
-
-    private static List<Instruction> Parse(string code)
-    {
-        List<Token> tokens = new List<Token>(Lexer.Tokenize(code));
-        Parser parser = new Parser(tokens);
-        return parser.ParseProgram();
     }
 }

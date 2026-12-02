@@ -11,9 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Ast\Ast.csproj" />
     <ProjectReference Include="..\Lexems\Lexems.csproj" />
     <ProjectReference Include="..\Parser\Parser.csproj" />
     <ProjectReference Include="..\VirtualMachine\VirtualMachine.csproj" />
+    <ProjectReference Include="..\VmCodegen\VmCodegen.csproj" />
   </ItemGroup>
 
 </Project>

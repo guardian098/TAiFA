@@ -1,84 +1,68 @@
-﻿using System.Collections.Generic;
-
-using Lexems;
-using Parser;
-using VirtualMachine;
-
 namespace Parser.UnitTests;
 
 public class ParserTest
 {
     [Theory]
     [MemberData(nameof(GetValidProgramStructureData))]
-    public void CanParseValidProgramStructure(string code, List<Instruction> expected)
+    public void CanParseValidProgramStructure(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetInvalidProgramStructureData))]
     public void CanReportProgramStructureErrors(string code)
     {
-        Assert.Throws<ParserException>(() => Parse(code));
+        Assert.Throws<ParserException>(() => ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetValidStatementsData))]
-    public void CanParseValidStatements(string code, List<Instruction> expected)
+    public void CanParseValidStatements(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetInvalidStatementsData))]
     public void CanReportStatementErrors(string code)
     {
-        Assert.Throws<ParserException>(() => Parse(code));
+        Assert.Throws<ParserException>(() => ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetArithmeticExpressionsData))]
-    public void CanParseArithmeticExpressions(string code, List<Instruction> expected)
+    public void CanParseArithmeticExpressions(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetUnaryOperatorsData))]
-    public void CanParseUnaryOperators(string code, List<Instruction> expected)
+    public void CanParseUnaryOperators(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetBuiltinFunctionsData))]
-    public void CanParseBuiltinFunctions(string code, List<Instruction> expected)
+    public void CanParseBuiltinFunctions(string code, string expected)
     {
-        List<Instruction> actual = Parse(code);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ParserTestHelper.Format(code));
     }
 
     [Theory]
     [MemberData(nameof(GetInvalidBuiltinFunctionsData))]
     public void CanReportBuiltinFunctionErrors(string code)
     {
-        Assert.Throws<ParserException>(() => Parse(code));
+        Assert.Throws<ParserException>(() => ParserTestHelper.Format(code));
     }
 
-    public static TheoryData<string, List<Instruction>> GetValidProgramStructureData()
+    public static TheoryData<string, string> GetValidProgramStructureData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { }",
-                [
-
-                ]
-            },
+            { "void main() { }", "(func main {})" },
         };
     }
 
@@ -94,44 +78,15 @@ public class ParserTest
         };
     }
 
-    public static TheoryData<string, List<Instruction>> GetValidStatementsData()
+    public static TheoryData<string, string> GetValidStatementsData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { print(42); }",
-                [
-                    new Instruction(OpCode.Push, 42),
-                    new Instruction(OpCode.Print)
-                ]
-            },
-            {
-                "void main() { print(2 + 3); }",
-                [
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Print)
-                ]
-            },
-            {
-                "void main() { 7 + 3; }",
-                [
-                    new Instruction(OpCode.Push, 7),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { print(1); print(2); }",
-                [
-                    new Instruction(OpCode.Push, 1),
-                    new Instruction(OpCode.Print),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Print)
-                ]
-            },
+            { "void main() { print(42); }", "(func main {(print 42)})" },
+            { "void main() { print(2147483647); }", "(func main {(print 2147483647)})" },
+            { "void main() { print(2 + 3); }", "(func main {(print (+ 2 3))})" },
+            { "void main() { 7 + 3; }", "(func main {(expr (+ 7 3))})" },
+            { "void main() { print(1); print(2); }", "(func main {(print 1)(print 2)})" },
         };
     }
 
@@ -146,237 +101,48 @@ public class ParserTest
         };
     }
 
-    public static TheoryData<string, List<Instruction>> GetArithmeticExpressionsData()
+    public static TheoryData<string, string> GetArithmeticExpressionsData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { 1 + 2; }",
-                [
-                    new Instruction(OpCode.Push, 1),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 5 - 3; }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Sub),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 3 * 4; }",
-                [
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Push, 4),
-                    new Instruction(OpCode.Mul),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 20 / 5; }",
-                [
-                    new Instruction(OpCode.Push, 20),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Div),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 17 % 5; }",
-                [
-                    new Instruction(OpCode.Push, 17),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Mod),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 10 + 2 * 5; }",
-                [
-                    new Instruction(OpCode.Push, 10),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Mul),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { (10 + 2) * 5; }",
-                [
-                    new Instruction(OpCode.Push, 10),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Mul),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 10 - 3 - 2; }",
-                [
-                    new Instruction(OpCode.Push, 10),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Sub),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Sub),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 100 / 10 / 2; }",
-                [
-                    new Instruction(OpCode.Push, 100),
-                    new Instruction(OpCode.Push, 10),
-                    new Instruction(OpCode.Div),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Div),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { 1 + 2 * 3 - 4 / 2; }",
-                [
-                    new Instruction(OpCode.Push, 1),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Mul),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Push, 4),
-                    new Instruction(OpCode.Push, 2),
-                    new Instruction(OpCode.Div),
-                    new Instruction(OpCode.Sub),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
+            { "void main() { 1 + 2; }", "(func main {(expr (+ 1 2))})" },
+            { "void main() { 5 - 3; }", "(func main {(expr (- 5 3))})" },
+            { "void main() { 3 * 4; }", "(func main {(expr (* 3 4))})" },
+            { "void main() { 20 / 5; }", "(func main {(expr (/ 20 5))})" },
+            { "void main() { 17 % 5; }", "(func main {(expr (% 17 5))})" },
+            { "void main() { 10 + 2 * 5; }", "(func main {(expr (+ 10 (* 2 5)))})" },
+            { "void main() { (10 + 2) * 5; }", "(func main {(expr (* (+ 10 2) 5))})" },
+            { "void main() { 10 - 3 - 2; }", "(func main {(expr (- (- 10 3) 2))})" },
+            { "void main() { 100 / 10 / 2; }", "(func main {(expr (/ (/ 100 10) 2))})" },
+            { "void main() { 1 + 2 * 3 - 4 / 2; }", "(func main {(expr (- (+ 1 (* 2 3)) (/ 4 2)))})" },
         };
     }
 
-    public static TheoryData<string, List<Instruction>> GetUnaryOperatorsData()
+    public static TheoryData<string, string> GetUnaryOperatorsData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { -5; }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { +5; }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { - -5; }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { -(-5); }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { -(5 + 3); }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { -sqrt(16); }",
-                [
-                    new Instruction(OpCode.Push, 16),
-                    new Instruction(OpCode.Sqrt),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
+            { "void main() { -5; }", "(func main {(expr (- 5))})" },
+            { "void main() { +5; }", "(func main {(expr (+ 5))})" },
+            { "void main() { - -5; }", "(func main {(expr (- (- 5)))})" },
+            { "void main() { -(-5); }", "(func main {(expr (- (- 5)))})" },
+            { "void main() { -(5 + 3); }", "(func main {(expr (- (+ 5 3)))})" },
+            { "void main() { -sqrt(16); }", "(func main {(expr (- (sqrt 16)))})" },
+            { "void main() { +-5; }", "(func main {(expr (+ (- 5)))})" },
+            { "void main() { -+5; }", "(func main {(expr (- (+ 5)))})" },
         };
     }
 
-    public static TheoryData<string, List<Instruction>> GetBuiltinFunctionsData()
+    public static TheoryData<string, string> GetBuiltinFunctionsData()
     {
-        return new TheoryData<string, List<Instruction>>
+        return new TheoryData<string, string>
         {
-            {
-                "void main() { sqrt(16); }",
-                [
-                    new Instruction(OpCode.Push, 16),
-                    new Instruction(OpCode.Sqrt),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { abs(-5); }",
-                [
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Abs),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { min(3, 5); }",
-                [
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Min),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { max(3, 5); }",
-                [
-                    new Instruction(OpCode.Push, 3),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Max),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { min(sqrt(16), abs(-5)); }",
-                [
-                    new Instruction(OpCode.Push, 16),
-                    new Instruction(OpCode.Sqrt),
-                    new Instruction(OpCode.Push, 5),
-                    new Instruction(OpCode.Neg),
-                    new Instruction(OpCode.Abs),
-                    new Instruction(OpCode.Min),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
-            {
-                "void main() { sqrt(16) + 1; }",
-                [
-                    new Instruction(OpCode.Push, 16),
-                    new Instruction(OpCode.Sqrt),
-                    new Instruction(OpCode.Push, 1),
-                    new Instruction(OpCode.Add),
-                    new Instruction(OpCode.Pop)
-                ]
-            },
+            { "void main() { sqrt(16); }", "(func main {(expr (sqrt 16))})" },
+            { "void main() { abs(-5); }", "(func main {(expr (abs (- 5)))})" },
+            { "void main() { min(3, 5); }", "(func main {(expr (min 3 5))})" },
+            { "void main() { max(3, 5); }", "(func main {(expr (max 3 5))})" },
+            { "void main() { min(sqrt(16), abs(-5)); }", "(func main {(expr (min (sqrt 16) (abs (- 5))))})" },
+            { "void main() { sqrt(16) + 1; }", "(func main {(expr (+ (sqrt 16) 1))})" },
         };
     }
 
@@ -386,13 +152,8 @@ public class ParserTest
         {
             { "void main() { sqrt 16); }" },
             { "void main() { min(3 5); }" },
+            { "void main() { sqrt(16; }" },
+            { "void main() { abs(1, 2); }" },
         };
-    }
-
-    private static List<Instruction> Parse(string code)
-    {
-        List<Token> tokens = new List<Token>(Lexer.Tokenize(code));
-        Parser parser = new Parser(tokens);
-        return parser.ParseProgram();
     }
 }

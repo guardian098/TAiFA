@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Ast\Ast.csproj" />
     <ProjectReference Include="..\Lexems\Lexems.csproj" />
-    <ProjectReference Include="..\VirtualMachine\VirtualMachine.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

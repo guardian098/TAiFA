@@ -48,6 +48,12 @@ public class VirtualMachineTest
         Assert.Throws<VirtualMachineException>(() => Execute(program));
     }
 
+    [Fact]
+    public void RejectsNullInstructionList()
+    {
+        Assert.Throws<ArgumentNullException>(() => new VirtualMachine(null!));
+    }
+
     public static TheoryData<List<Instruction>, string> GetBasicOperationsData()
     {
         return new TheoryData<List<Instruction>, string>
@@ -166,6 +172,33 @@ public class VirtualMachineTest
                     new Instruction(OpCode.Print),
                 },
                 "4" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
+                    new Instruction(OpCode.Push, 17),
+                    new Instruction(OpCode.Sqrt),
+                    new Instruction(OpCode.Print),
+                },
+                "4" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
+                    new Instruction(OpCode.Push, 0),
+                    new Instruction(OpCode.Sqrt),
+                    new Instruction(OpCode.Print),
+                },
+                "0" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
+                    new Instruction(OpCode.Push, int.MaxValue),
+                    new Instruction(OpCode.Sqrt),
+                    new Instruction(OpCode.Print),
+                },
+                "46340" + Environment.NewLine
             },
             {
                 new List<Instruction>

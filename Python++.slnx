@@ -1,14 +1,17 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Ast/Ast.csproj" />
     <Project Path="src/Interpreter/Interpreter.csproj" />
     <Project Path="src/Lexems/Lexems.csproj" />
     <Project Path="src/Parser/Parser.csproj" />
     <Project Path="src/VirtualMachine/VirtualMachine.csproj" />
+    <Project Path="src/VmCodegen/VmCodegen.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Interpreter.AcceptanceTests/Interpreter.AcceptanceTests.csproj" />
     <Project Path="tests/Lexems.UnitTests/Lexems.UnitTests.csproj" />
     <Project Path="tests/Parser.UnitTests/Parser.UnitTests.csproj" />
     <Project Path="tests/VirtualMachine.UnitTests/VirtualMachine.UnitTests.csproj" />
+    <Project Path="tests/VmCodegen.UnitTests/VmCodegen.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -26,12 +26,8 @@ internal static class Program
 
         try
         {
-            // Сначала разбирается весь файл, и только потом запускается VM.
-            IReadOnlyList<Token> tokens = Lexer.TokenizeFile(sourcePath);
-            List<Instruction> instructions = new Parser.Parser(tokens).ParseProgram();
-
             // Ввод читается из stdin, вывод пишется в stdout.
-            new VirtualMachine.VirtualMachine(instructions, Console.Out, Console.In).Run();
+            InterpreterFacade.RunFile(sourcePath, Console.In, Console.Out);
             return ExitSuccess;
         }
         catch (LexerException ex)
