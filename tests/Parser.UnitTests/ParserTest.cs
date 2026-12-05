@@ -1,4 +1,4 @@
-namespace Parser.UnitTests;
+﻿namespace Parser.UnitTests;
 
 public class ParserTest
 {
@@ -141,6 +141,7 @@ public class ParserTest
             { "void main() { abs(-5); }", "(func main {(expr (abs (- 5)))})" },
             { "void main() { min(3, 5); }", "(func main {(expr (min 3 5))})" },
             { "void main() { max(3, 5); }", "(func main {(expr (max 3 5))})" },
+            { "void main() { max(9, 2, 7, 4); }", "(func main {(expr (max 9 2 7 4))})" },
             { "void main() { min(sqrt(16), abs(-5)); }", "(func main {(expr (min (sqrt 16) (abs (- 5))))})" },
             { "void main() { sqrt(16) + 1; }", "(func main {(expr (+ (sqrt 16) 1))})" },
         };
@@ -154,6 +155,8 @@ public class ParserTest
             { "void main() { min(3 5); }" },
             { "void main() { sqrt(16; }" },
             { "void main() { abs(1, 2); }" },
+            { "void main() { min(); }" },
+            { "void main() { max(); }" },
         };
     }
 }

@@ -24,18 +24,19 @@
 - [x] `Push 7`, `Push -2`, `Mod`, `Print` — output: `1\n`
 
 
-# Встроенные функции
-
-
+### Встроенные функции
 - [x] `Push -5`, `Abs`, `Print` — output: `5\n`
 - [x] `Push 7`, `Abs`, `Print` — output: `7\n`
 - [x] `Push 16`, `Sqrt`, `Print` — output: `4\n`
-- [x] `Push 17`, `Sqrt`, `Print` — output: `4\n` (целая часть корня)
+- [x] `Push 17`, `Sqrt`, `Print` — output: `4\n`
 - [x] `Push 0`, `Sqrt`, `Print` — output: `0\n`
 - [x] `Push int.MaxValue`, `Sqrt`, `Print` — output: `46340\n`
 - [x] `Push 5`, `Push 3`, `Min`, `Print` — output: `3\n`
 - [x] `Push 3`, `Push 5`, `Max`, `Print` — output: `5\n`
+- [x] `Push -12`, `Push -4`, `Push 7`, `Push 3`, `Max 4`, `Print` — output: `7\n`
 - [x] `Push 3`, `Push 3`, `Min`, `Print` — output: `3\n`
+- [x] `Push 12`, `Push -4`, `Push 7`, `Push 3`, `Min 4`, `Print` — output: `-4\n`
+- [x] `Push 42`, `Min 1`, `Print` — output: `42\n`
 - [x] `Push 3`, `Push 3`, `Max`, `Print` — output: `3\n`
 
 

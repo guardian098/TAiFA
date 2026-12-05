@@ -14,6 +14,7 @@
 - [x] `abs(-5)` — `Push 5`, `Neg`, `Abs`, `Pop`
 - [x] `min(3, 5)` — `Push 3`, `Push 5`, `Min`, `Pop`
 - [x] `max(3, 5)` — `Push 3`, `Push 5`, `Max`, `Pop`
+- [x] `print(min(9, 3, 7, -2))` — `Push 9`, `Push 3`, `Push 7`, `Push -2`, `Min 4`, `Print`
 - [x] `readInt()` — `Read`, `Pop`
 - [x] Вложенные вызовы в `print` — аргументы вычисляются слева направо
 - [x] Несколько `print` подряд — инструкции идут в порядке инструкций AST

@@ -12,8 +12,8 @@ public sealed class Parser
     {
         { "sqrt", 1 },
         { "abs", 1 },
-        { "min", 2 },
-        { "max", 2 },
+        { "min", -1 },
+        { "max", -1 },
         { "readInt", 0 },
     };
 
@@ -315,7 +315,14 @@ public sealed class Parser
 
         Match(TokenType.RightParenthesis);
 
-        if (arguments.Count != expectedCount)
+        if (name is "min" or "max")
+        {
+            if (arguments.Count == 0)
+            {
+                throw new ParserException($"Function '{name}' expects at least one argument.");
+            }
+        }
+        else if (arguments.Count != expectedCount)
         {
             throw new ParserException(
                 $"Function '{name}' expects {expectedCount.ToString(CultureInfo.InvariantCulture)} argument(s) but got {arguments.Count.ToString(CultureInfo.InvariantCulture)}.");

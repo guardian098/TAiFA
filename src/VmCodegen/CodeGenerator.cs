@@ -80,7 +80,11 @@ public sealed class CodeGenerator : IAstVisitor
             argument.Accept(this);
         }
 
-        _instructions.Add(new Instruction(GetOpCode(expression.Name)));
+        OpCode code = GetOpCode(expression.Name);
+        int operand = (expression.Name is "min" or "max") && expression.Arguments.Count != 2
+            ? expression.Arguments.Count
+            : 0;
+        _instructions.Add(new Instruction(code, operand));
     }
 
     private static OpCode GetOpCode(BinaryOperator @operator)

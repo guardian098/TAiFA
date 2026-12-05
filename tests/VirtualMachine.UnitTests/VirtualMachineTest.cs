@@ -223,12 +223,45 @@ public class VirtualMachineTest
             {
                 new List<Instruction>
                 {
+                    new Instruction(OpCode.Push, -12),
+                    new Instruction(OpCode.Push, -4),
+                    new Instruction(OpCode.Push, 7),
+                    new Instruction(OpCode.Push, 3),
+                    new Instruction(OpCode.Max, 4),
+                    new Instruction(OpCode.Print),
+                },
+                "7" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
                     new Instruction(OpCode.Push, 3),
                     new Instruction(OpCode.Push, 3),
                     new Instruction(OpCode.Min),
                     new Instruction(OpCode.Print),
                 },
                 "3" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
+                    new Instruction(OpCode.Push, 12),
+                    new Instruction(OpCode.Push, -4),
+                    new Instruction(OpCode.Push, 7),
+                    new Instruction(OpCode.Push, 3),
+                    new Instruction(OpCode.Min, 4),
+                    new Instruction(OpCode.Print),
+                },
+                "-4" + Environment.NewLine
+            },
+            {
+                new List<Instruction>
+                {
+                    new Instruction(OpCode.Push, 42),
+                    new Instruction(OpCode.Min, 1),
+                    new Instruction(OpCode.Print),
+                },
+                "42" + Environment.NewLine
             },
             {
                 new List<Instruction>

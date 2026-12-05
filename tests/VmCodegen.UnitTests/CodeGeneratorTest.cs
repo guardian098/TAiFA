@@ -113,6 +113,17 @@ public class CodeGeneratorTest
                 ]
             },
             {
+                CreateProgram(Print(Call("min", Int(9), Int(3), Int(7), Int(-2)))),
+                [
+                    new Instruction(OpCode.Push, 9),
+                    new Instruction(OpCode.Push, 3),
+                    new Instruction(OpCode.Push, 7),
+                    new Instruction(OpCode.Push, -2),
+                    new Instruction(OpCode.Min, 4),
+                    new Instruction(OpCode.Print)
+                ]
+            },
+            {
                 CreateProgram(Expr(Call("max", Int(3), Int(5)))),
                 [
                     new Instruction(OpCode.Push, 3),

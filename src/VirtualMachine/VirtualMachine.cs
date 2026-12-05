@@ -140,21 +140,11 @@ public class VirtualMachine
                         break;
 
                     case OpCode.Min:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            _stack.Push(Math.Min(left, right));
-                        }
-
+                        _stack.Push(ReduceArguments(instruction.Operand, Math.Min));
                         break;
 
                     case OpCode.Max:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            _stack.Push(Math.Max(left, right));
-                        }
-
+                        _stack.Push(ReduceArguments(instruction.Operand, Math.Max));
                         break;
 
                     case OpCode.Print:
@@ -180,6 +170,23 @@ public class VirtualMachine
         }
     }
 
+    private int ReduceArguments(int operand, Func<int, int, int> operation)
+    {
+        int count = operand == 0 ? 2 : operand;
+        if (count < 1)
+        {
+            throw new VirtualMachineException("A variadic function requires at least one argument.");
+        }
+
+        int result = Pop();
+        for (int i = 1; i < count; i++)
+        {
+            result = operation(Pop(), result);
+        }
+
+        return result;
+    }
+
     private int Pop()
     {
         if (_stack.Count == 0)
@@ -192,6 +199,11 @@ public class VirtualMachine
 
     // Читает из входного потока следующее целое число.
     // Число отделяется пробельными символами; один символ после числа потребляется.
+    private static bool IsInputWhitespace(char value)
+    {
+        return value is ' ' or '\t' or '\n' or '\r' or '\f';
+    }
+
     private int ReadInt()
     {
         int symbol;
@@ -199,7 +211,7 @@ public class VirtualMachine
         {
             symbol = _input.Read();
         }
-        while (symbol != -1 && char.IsWhiteSpace((char)symbol));
+        while (symbol != -1 && IsInputWhitespace((char)symbol));
 
         if (symbol == -1)
         {

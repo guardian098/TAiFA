@@ -29,6 +29,8 @@ public class InterpreterTest
                 "3\n1\n5\n4\n3\n5\n"
             },
             { "void main() { print(min(sqrt(16), abs(-5))); }", "4\n" },
+            { "void main() { print(min(9, 3, 7, -2, 5)); print(max(-8, -3, -11, -4)); }", "-2\n-3\n" },
+            { "void main() { print(min(42)); print(max(42)); }", "42\n42\n" },
             { "void main() { print(-(-5)); }", "5\n" },
             { "void main() { print(-(5 + 3)); }", "-8\n" },
             { "void main() { 2 + 3; print(6); }", "6\n" },
@@ -45,6 +47,7 @@ public class InterpreterTest
             { "void main() { print(readInt()); }", "42", "42\n" },
             { "void main() { print(readInt()); }", "-4", "-4\n" },
             { "void main() { print(readInt() + readInt()); }", "2 3", "5\n" },
+            { "void main() { print(readInt() + readInt() + readInt()); }", "2 3 7", "12\n" },
             { "void main() { print(readInt() - readInt()); }", "  10 \n\n 3 ", "7\n" },
             { "void main() { print(max(readInt(), readInt())); }", "4 9", "9\n" },
             { "void main() { print(-readInt()); }", "5", "-5\n" },
