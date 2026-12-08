@@ -6,26 +6,19 @@ namespace VirtualMachine;
 public class VirtualMachine
 {
     private readonly IReadOnlyList<Instruction> _instructions;
-    private readonly Stack<int> _stack;
+    private readonly Stack<int> _stack = new Stack<int>();
+    private readonly Stack<CallFrame> _frames = new Stack<CallFrame>();
     private readonly TextWriter _output;
     private readonly TextReader _input;
+    private int[] _locals = Array.Empty<int>();
     private int _ip;
 
-    public VirtualMachine(
-        IReadOnlyList<Instruction> instructions,
-        TextWriter? output = null,
-        TextReader? input = null)
+    public VirtualMachine(IReadOnlyList<Instruction> instructions, TextWriter? output = null, TextReader? input = null)
     {
-        if (instructions == null)
-        {
-            throw new ArgumentNullException(nameof(instructions));
-        }
-
+        ArgumentNullException.ThrowIfNull(instructions);
         _instructions = instructions;
-        _stack = new Stack<int>();
         _output = output ?? Console.Out;
         _input = input ?? Console.In;
-        _ip = 0;
     }
 
     public void Run()
@@ -40,148 +33,195 @@ public class VirtualMachine
                     case OpCode.Push:
                         _stack.Push(instruction.Operand);
                         break;
-
                     case OpCode.Pop:
                         Pop();
                         break;
-
                     case OpCode.Add:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            _stack.Push(checked(left + right));
-                        }
-
+                        Binary((left, right) => checked(left + right));
                         break;
-
                     case OpCode.Sub:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            _stack.Push(checked(left - right));
-                        }
-
+                        Binary((left, right) => checked(left - right));
                         break;
-
                     case OpCode.Mul:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            _stack.Push(checked(left * right));
-                        }
-
+                        Binary((left, right) => checked(left * right));
                         break;
-
                     case OpCode.Div:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            if (right == 0)
-                            {
-                                throw new VirtualMachineException("Division by zero.");
-                            }
-
-                            _stack.Push(checked(left / right));
-                        }
-
+                        Binary((left, right) => right == 0
+                            ? throw new VirtualMachineException("Division by zero.")
+                            : checked(left / right));
                         break;
-
                     case OpCode.Mod:
-                        {
-                            int right = Pop();
-                            int left = Pop();
-                            if (right == 0)
-                            {
-                                throw new VirtualMachineException("Modulo by zero.");
-                            }
-
-                            if (left == int.MinValue && right == -1)
-                            {
-                                throw new OverflowException();
-                            }
-
-                            _stack.Push(left % right);
-                        }
-
+                        Binary((left, right) => right == 0
+                            ? throw new VirtualMachineException("Modulo by zero.")
+                            : left == int.MinValue && right == -1
+                                ? throw new OverflowException()
+                                : left % right);
                         break;
-
                     case OpCode.Neg:
-                        {
-                            int operand = Pop();
-                            _stack.Push(checked(-operand));
-                        }
-
+                        _stack.Push(checked(-Pop()));
                         break;
-
                     case OpCode.Abs:
+                    {
+                        int value = Pop();
+                        if (value == int.MinValue)
                         {
-                            int operand = Pop();
-                            if (operand == int.MinValue)
-                            {
-                                throw new OverflowException();
-                            }
-
-                            _stack.Push(Math.Abs(operand));
+                            throw new OverflowException();
                         }
 
+                        _stack.Push(Math.Abs(value));
                         break;
+                    }
 
                     case OpCode.Sqrt:
+                    {
+                        int value = Pop();
+                        if (value < 0)
                         {
-                            int operand = Pop();
-                            if (operand < 0)
-                            {
-                                throw new VirtualMachineException("Square root of a negative number.");
-                            }
-
-                            _stack.Push((int)Math.Sqrt(operand));
+                            throw new VirtualMachineException("Square root of a negative number.");
                         }
 
+                        _stack.Push((int)Math.Sqrt(value));
                         break;
+                    }
 
                     case OpCode.Min:
                         _stack.Push(ReduceArguments(instruction.Operand, Math.Min));
                         break;
-
                     case OpCode.Max:
                         _stack.Push(ReduceArguments(instruction.Operand, Math.Max));
                         break;
-
                     case OpCode.Print:
-                        {
-                            int value = Pop();
-                            _output.WriteLine(value.ToString(CultureInfo.InvariantCulture));
-                        }
-
+                        _output.WriteLine(Pop().ToString(CultureInfo.InvariantCulture));
                         break;
-
                     case OpCode.Read:
                         _stack.Push(ReadInt());
                         break;
+                    case OpCode.Load:
+                        _stack.Push(GetLocal(instruction.Operand));
+                        break;
+                    case OpCode.Store:
+                        SetLocal(instruction.Operand, Pop());
+                        break;
+                    case OpCode.Jump:
+                        if (_locals.Length == 0)
+                        {
+                            _locals = new int[instruction.Operand2];
+                        }
 
+                        _ip = instruction.Operand;
+                        break;
+                    case OpCode.Call:
+                        Call(instruction);
+                        break;
+                    case OpCode.Return:
+                        Return();
+                        break;
+                    case OpCode.Halt:
+                        return;
                     default:
                         throw new VirtualMachineException($"Unsupported instruction code: {instruction.Code}");
                 }
             }
-            catch (OverflowException ex)
+            catch (OverflowException exception)
             {
-                throw new VirtualMachineException("Integer overflow during execution.", ex);
+                throw new VirtualMachineException("Integer overflow during execution.", exception);
             }
         }
     }
 
-    private int ReduceArguments(int operand, Func<int, int, int> operation)
+    private void Binary(Func<int, int, int> operation)
     {
-        int count = operand == 0 ? 2 : operand;
+        int right = Pop();
+        int left = Pop();
+        _stack.Push(operation(left, right));
+    }
+
+    private void Call(Instruction instruction)
+    {
+        int[] arguments = new int[instruction.Operand2];
+        for (int index = arguments.Length - 1; index >= 0; index--)
+        {
+            arguments[index] = Pop();
+        }
+
+        _frames.Push(new CallFrame(_ip, _stack.Count, _locals));
+        _locals = new int[instruction.Operand3];
+        Array.Copy(arguments, _locals, arguments.Length);
+        _ip = instruction.Operand;
+    }
+
+    private void Return()
+    {
+        int result = Pop();
+        if (_frames.Count == 0)
+        {
+            _ip = _instructions.Count;
+            return;
+        }
+
+        CallFrame frame = _frames.Pop();
+        while (_stack.Count > frame.StackDepth)
+        {
+            Pop();
+        }
+
+        _locals = frame.Locals;
+        _ip = frame.ReturnAddress;
+        _stack.Push(result);
+    }
+
+    private int GetLocal(int index)
+    {
+        if (index < 0)
+        {
+            throw new VirtualMachineException("Invalid local variable slot.");
+        }
+
+        if (index >= _locals.Length)
+        {
+            Array.Resize(ref _locals, index + 1);
+        }
+
+        return _locals[index];
+    }
+
+    private void SetLocal(int index, int value)
+    {
+        if (index < 0)
+        {
+            throw new VirtualMachineException("Invalid local variable slot.");
+        }
+
+        if (index >= _locals.Length)
+        {
+            Array.Resize(ref _locals, index + 1);
+        }
+
+        _locals[index] = value;
+    }
+
+    private int ReduceArguments(int count, Func<int, int, int> operation)
+    {
+        if (count == 0)
+        {
+            count = 2;
+        }
+
         if (count < 1)
         {
             throw new VirtualMachineException("A variadic function requires at least one argument.");
         }
 
-        int result = Pop();
-        for (int i = 1; i < count; i++)
+        int[] values = new int[count];
+        for (int index = count - 1; index >= 0; index--)
         {
-            result = operation(Pop(), result);
+            values[index] = Pop();
+        }
+
+        int result = values[0];
+        for (int index = 1; index < values.Length; index++)
+        {
+            result = operation(result, values[index]);
         }
 
         return result;
@@ -197,12 +237,7 @@ public class VirtualMachine
         return _stack.Pop();
     }
 
-    // Читает из входного потока следующее целое число.
-    // Число отделяется пробельными символами; один символ после числа потребляется.
-    private static bool IsInputWhitespace(char value)
-    {
-        return value is ' ' or '\t' or '\n' or '\r' or '\f';
-    }
+    private static bool IsInputWhitespace(char value) => value is ' ' or '\t' or '\n' or '\r' or '\f';
 
     private int ReadInt()
     {
@@ -219,7 +254,7 @@ public class VirtualMachine
         }
 
         StringBuilder token = new StringBuilder();
-        while (symbol != -1 && !char.IsWhiteSpace((char)symbol))
+        while (symbol != -1 && !IsInputWhitespace((char)symbol))
         {
             token.Append((char)symbol);
             symbol = _input.Read();
@@ -233,4 +268,6 @@ public class VirtualMachine
 
         return value;
     }
+
+    private sealed record CallFrame(int ReturnAddress, int StackDepth, int[] Locals);
 }

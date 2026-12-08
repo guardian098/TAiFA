@@ -61,7 +61,6 @@ public class ParserErrorTest
             { "void main() { print(; }" },
             { "void main() { 7 + 3 }" },
             { "void main() { ;; }" },
-            { "void main() { { } }" },
             { "void main() { x; }" },
             { "void main() { Print(1); }" },
         };

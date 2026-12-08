@@ -21,6 +21,7 @@ public enum TokenType
     ElifKeyword,
     WhileKeyword,
     ExceptionKeyword,
+    ReturnKeyword,
 
     Assign,
     Equal,

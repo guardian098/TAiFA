@@ -204,6 +204,30 @@ public class CodeGeneratorTest
         Assert.Contains("unknown", exception.Message);
     }
 
+    [Theory]
+    [MemberData(nameof(GetInvalidBuiltinCallsData))]
+    public void GenerateRejectsInvalidBuiltinArity(string name, Expression[] arguments)
+    {
+        Program program = CreateProgram(Expr(Call(name, arguments)));
+
+        ArgumentException exception = Assert.Throws<ArgumentException>(
+            () => new CodeGenerator().Generate(program));
+
+        Assert.Contains("invalid number of arguments", exception.Message);
+    }
+
+    public static TheoryData<string, Expression[]> GetInvalidBuiltinCallsData()
+    {
+        return new TheoryData<string, Expression[]>
+        {
+            { "sqrt", Array.Empty<Expression>() },
+            { "abs", new Expression[] { Int(1), Int(2) } },
+            { "min", Array.Empty<Expression>() },
+            { "max", Array.Empty<Expression>() },
+            { "readInt", new Expression[] { Int(1) } },
+        };
+    }
+
     [Fact]
     public void GenerateReturnsNoInstructionsForEmptyMain()
     {
@@ -231,6 +255,210 @@ public class CodeGeneratorTest
 
         Assert.Equal(first, second);
         Assert.Equal(4, second.Count);
+    }
+
+    [Fact]
+    public void GeneratesUserFunctionCallAndLoadsParameters()
+    {
+        FunctionDeclaration add = new FunctionDeclaration(
+            FunctionReturnType.Int,
+            "add",
+            new List<Parameter> { new Parameter("left"), new Parameter("right") },
+            new BlockStatement(
+                new List<Statement>
+                {
+                    new ReturnStatement(
+                        Binary(
+                            BinaryOperator.Add,
+                            new VariableExpression("left"),
+                            new VariableExpression("right"))),
+                }));
+        FunctionDeclaration main = new FunctionDeclaration(
+            "main",
+            new BlockStatement(
+                new List<Statement>
+                {
+                    Print(Call("add", Int(2), Int(3))),
+                }));
+        Program program = new Program(new List<Declaration> { add, main });
+
+        List<Instruction> instructions = new CodeGenerator().Generate(program);
+
+        Assert.Equal(
+            new List<Instruction>
+            {
+                new Instruction(OpCode.Push, 2),
+                new Instruction(OpCode.Push, 3),
+                new Instruction(OpCode.Call, 5, 2, 2),
+                new Instruction(OpCode.Print),
+                new Instruction(OpCode.Halt),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Load, 1),
+                new Instruction(OpCode.Add),
+                new Instruction(OpCode.Return),
+                new Instruction(OpCode.Push, 0),
+                new Instruction(OpCode.Return),
+            },
+            instructions);
+    }
+
+    [Fact]
+    public void GeneratesFunctionArgumentsFromLeftToRight()
+    {
+        FunctionDeclaration combine = new FunctionDeclaration(
+            FunctionReturnType.Int,
+            "combine",
+            new List<Parameter> { new Parameter("first"), new Parameter("second") },
+            new BlockStatement(
+                new List<Statement>
+                {
+                    new ReturnStatement(
+                        Binary(
+                            BinaryOperator.Add,
+                            new VariableExpression("first"),
+                            new VariableExpression("second"))),
+                }));
+        Program program = new Program(
+            new List<Declaration>
+            {
+                combine,
+                new FunctionDeclaration(
+                    "main",
+                    new BlockStatement(
+                        new List<Statement>
+                        {
+                            Print(Call("combine", Call("readInt"), Call("readInt"))),
+                        })),
+            });
+
+        List<Instruction> instructions = new CodeGenerator().Generate(program);
+
+        Assert.Equal(
+            new List<Instruction>
+            {
+                new Instruction(OpCode.Read),
+                new Instruction(OpCode.Read),
+                new Instruction(OpCode.Call, 5, 2, 2),
+                new Instruction(OpCode.Print),
+                new Instruction(OpCode.Halt),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Load, 1),
+                new Instruction(OpCode.Add),
+                new Instruction(OpCode.Return),
+                new Instruction(OpCode.Push, 0),
+                new Instruction(OpCode.Return),
+            },
+            instructions);
+    }
+
+    [Fact]
+    public void GeneratesSlotsForParametersAndRootVariables()
+    {
+        FunctionDeclaration add = new FunctionDeclaration(
+            FunctionReturnType.Int,
+            "add",
+            new List<Parameter> { new Parameter("left"), new Parameter("right") },
+            new BlockStatement(
+                new List<Statement>
+                {
+                    new VariableDeclarationStatement(
+                        "result",
+                        Binary(
+                            BinaryOperator.Add,
+                            new VariableExpression("left"),
+                            new VariableExpression("right"))),
+                    new ReturnStatement(new VariableExpression("result")),
+                }));
+        Program program = new Program(
+            new List<Declaration>
+            {
+                new FunctionDeclaration(
+                    "main",
+                    new BlockStatement(new List<Statement> { Print(Call("add", Int(2), Int(3))) })),
+                add,
+            });
+
+        List<Instruction> instructions = new CodeGenerator().Generate(program);
+
+        Assert.Equal(
+            new List<Instruction>
+            {
+                new Instruction(OpCode.Push, 2),
+                new Instruction(OpCode.Push, 3),
+                new Instruction(OpCode.Call, 5, 2, 3),
+                new Instruction(OpCode.Print),
+                new Instruction(OpCode.Halt),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Load, 1),
+                new Instruction(OpCode.Add),
+                new Instruction(OpCode.Store, 2),
+                new Instruction(OpCode.Load, 2),
+                new Instruction(OpCode.Return),
+                new Instruction(OpCode.Push, 0),
+                new Instruction(OpCode.Return),
+            },
+            instructions);
+    }
+
+    [Fact]
+    public void GeneratesShadowingInitializerBeforeDeclaringInnerVariable()
+    {
+        Program program = CreateProgram(
+            new VariableDeclarationStatement("value", Int(5)),
+            new BlockStatement(
+                new List<Statement>
+                {
+                    new VariableDeclarationStatement(
+                        "value",
+                        Binary(BinaryOperator.Add, new VariableExpression("value"), Int(1))),
+                    Print(new VariableExpression("value")),
+                }),
+            Print(new VariableExpression("value")));
+
+        List<Instruction> instructions = new CodeGenerator().Generate(program);
+
+        Assert.Equal(
+            new List<Instruction>
+            {
+                new Instruction(OpCode.Push, 5),
+                new Instruction(OpCode.Store, 0),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Push, 1),
+                new Instruction(OpCode.Add),
+                new Instruction(OpCode.Store, 1),
+                new Instruction(OpCode.Load, 1),
+                new Instruction(OpCode.Print),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Print),
+            },
+            instructions);
+    }
+
+    [Fact]
+    public void GeneratesVariableDeclarationAndAssignment()
+    {
+        Program program = CreateProgram(
+            new VariableDeclarationStatement("value", Int(5)),
+            new AssignmentStatement(
+                "value",
+                Binary(BinaryOperator.Add, new VariableExpression("value"), Int(2))),
+            Print(new VariableExpression("value")));
+
+        List<Instruction> instructions = new CodeGenerator().Generate(program);
+
+        Assert.Equal(
+            new List<Instruction>
+            {
+                new Instruction(OpCode.Push, 5),
+                new Instruction(OpCode.Store, 0),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Push, 2),
+                new Instruction(OpCode.Add),
+                new Instruction(OpCode.Store, 0),
+                new Instruction(OpCode.Load, 0),
+                new Instruction(OpCode.Print),
+            },
+            instructions);
     }
 
     private static Program CreateProgram(params Statement[] statements)

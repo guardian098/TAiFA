@@ -12,7 +12,15 @@ public interface IAstVisitor
 
     void Visit(ExpressionStatement statement);
 
+    void Visit(VariableDeclarationStatement statement);
+
+    void Visit(AssignmentStatement statement);
+
+    void Visit(ReturnStatement statement);
+
     void Visit(IntLiteralExpression expression);
+
+    void Visit(VariableExpression expression);
 
     void Visit(UnaryExpression expression);
 

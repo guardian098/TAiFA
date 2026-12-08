@@ -92,6 +92,39 @@ internal sealed class AstFormatter : IAstVisitor
         _builder.Append(')');
     }
 
+    public void Visit(VariableDeclarationStatement statement)
+    {
+        _builder.Append("(var ").Append(statement.Name);
+        if (statement.Initializer is not null)
+        {
+            _builder.Append(' ');
+            statement.Initializer.Accept(this);
+        }
+
+        _builder.Append(')');
+    }
+
+    public void Visit(AssignmentStatement statement)
+    {
+        _builder.Append("(= ").Append(statement.Name).Append(' ');
+        statement.Value.Accept(this);
+        _builder.Append(')');
+    }
+
+    public void Visit(ReturnStatement statement)
+    {
+        _builder.Append("(return");
+        if (statement.Value is not null)
+        {
+            _builder.Append(' ');
+            statement.Value.Accept(this);
+        }
+
+        _builder.Append(')');
+    }
+
+    public void Visit(VariableExpression expression) => _builder.Append(expression.Name);
+
     private static string GetSymbol(BinaryOperator @operator)
     {
         return @operator switch

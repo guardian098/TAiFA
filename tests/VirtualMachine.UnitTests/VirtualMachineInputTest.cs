@@ -40,7 +40,7 @@ public class VirtualMachineInputTest
 
         string expected = string.Join(Environment.NewLine, "1", "2", "3", "4") + Environment.NewLine;
 
-        Assert.Equal(expected, Execute(program, "1 2\n3\r\n  4"));
+        Assert.Equal(expected, Execute(program, "1 2\n3\r\n  \f4"));
     }
 
     [Fact]

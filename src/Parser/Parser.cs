@@ -1,14 +1,11 @@
-﻿using System.Globalization;
-
-using Ast;
-
+﻿using Ast;
 using Lexems;
 
 namespace Parser;
 
 public sealed class Parser
 {
-    private static readonly Dictionary<string, int> BuiltinArities = new Dictionary<string, int>
+    private static readonly Dictionary<string, int> BuiltinArities = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         { "sqrt", 1 },
         { "abs", 1 },
@@ -19,7 +16,6 @@ public sealed class Parser
 
     private readonly IReadOnlyList<Token> _tokens;
     private int _index;
-
     private Token _current;
 
     public Parser(IReadOnlyList<Token> tokens)
@@ -41,115 +37,197 @@ public sealed class Parser
 
         _tokens = tokens;
         _index = 0;
-        _current = _tokens[_index];
+        _current = _tokens[0];
     }
 
     /// <summary>
-    /// Разбирает программу и строит её AST.
-    /// Правило:
-    ///     program = main_function, EOF ;
+    /// Разбирает всю программу: последовательность объявлений функций до конца файла.
+    /// В программе обязательно должна присутствовать функция void main() без параметров.
+    /// Правило: program = { function_declaration }, EOF ;
     /// </summary>
     public Program ParseProgram()
     {
-        List<Declaration> declarations = new List<Declaration>
+        List<Declaration> declarations = new List<Declaration>();
+        HashSet<string> declaredFunctions = new HashSet<string>(StringComparer.Ordinal);
+        bool hasMain = false;
+
+        while (_current.Type != TokenType.EndOfFile)
         {
-            ParseMainFunction(),
-        };
+            FunctionDeclaration function = ParseFunction();
+
+            if (!declaredFunctions.Add(function.Name))
+            {
+                throw new ParserException($"Function '{function.Name}' is declared more than once.");
+            }
+
+            if (function.Name == "main")
+            {
+                hasMain = true;
+            }
+
+            declarations.Add(function);
+        }
 
         Match(TokenType.EndOfFile);
 
-        return new Program(declarations);
+        if (!hasMain)
+        {
+            throw new ParserException("Program must declare 'void main()'.");
+        }
+
+        Program program = new Program(declarations);
+        ValidateProgram(program);
+        return program;
     }
 
     /// <summary>
-    /// Разбирает главную функцию.
-    /// Правило:
-    ///     main_function = "void", "main", "(", ")", block ;
+    /// Разбирает объявление пользовательской функции с параметрами и телом.
     /// </summary>
-    private FunctionDeclaration ParseMainFunction()
+    private FunctionDeclaration ParseFunction()
     {
-        Match(TokenType.VoidKeyword);
+        FunctionReturnType returnType;
 
-        Token mainToken = Match(TokenType.Identifier);
-        if (mainToken.Value?.ToString() != "main")
+        if (_current.Type == TokenType.IntKeyword)
         {
-            throw new ParserException($"Unexpected identifier '{mainToken.Value}' where expected 'main'");
+            returnType = FunctionReturnType.Int;
+            Advance();
+        }
+        else if (_current.Type == TokenType.VoidKeyword)
+        {
+            returnType = FunctionReturnType.Void;
+            Advance();
+        }
+        else
+        {
+            throw new ParserException($"Unexpected lexeme {_current} where expected function return type.");
+        }
+
+        string name = Match(TokenType.Identifier).Value!.ToString();
+
+        if (name == "print" || BuiltinArities.ContainsKey(name))
+        {
+            throw new ParserException($"Function name '{name}' is reserved.");
         }
 
         Match(TokenType.LeftParenthesis);
+        List<Parameter> parameters = new List<Parameter>();
+
+        if (_current.Type != TokenType.RightParenthesis)
+        {
+            do
+            {
+                Match(TokenType.IntKeyword);
+                string parameterName = Match(TokenType.Identifier).Value!.ToString();
+                EnsureVariableNameIsAllowed(parameterName);
+                parameters.Add(new Parameter(parameterName));
+
+                if (_current.Type != TokenType.Comma)
+                {
+                    break;
+                }
+
+                Advance();
+            }
+            while (true);
+        }
+
         Match(TokenType.RightParenthesis);
 
-        return new FunctionDeclaration("main", ParseBlock());
+        if (name == "main" && (returnType != FunctionReturnType.Void || parameters.Count != 0))
+        {
+            throw new ParserException("The main function must have signature 'void main()'.");
+        }
+
+        if (parameters.Select(parameter => parameter.Name).Distinct(StringComparer.Ordinal).Count() != parameters.Count)
+        {
+            throw new ParserException($"Function '{name}' has duplicate parameter names.");
+        }
+
+        return new FunctionDeclaration(returnType, name, parameters, ParseBlock());
     }
 
     /// <summary>
-    /// Разбирает блок инструкций.
-    /// Правило:
-    ///     block = "{", { statement }, "}" ;
+    /// Разбирает блок — последовательность инструкций в фигурных скобках.
+    /// Пустые блоки разрешены.
     /// </summary>
     private BlockStatement ParseBlock()
     {
         Match(TokenType.LeftBrace);
-
         List<Statement> statements = new List<Statement>();
-        while (_current.Type != TokenType.RightBrace && _current.Type != TokenType.EndOfFile)
+
+        while (_current.Type is not TokenType.RightBrace and not TokenType.EndOfFile)
         {
             statements.Add(ParseStatement());
         }
 
         Match(TokenType.RightBrace);
-
         return new BlockStatement(statements);
     }
 
     /// <summary>
-    /// Разбирает инструкцию.
-    /// Правило:
-    ///     statement = print_statement | expression_statement ;
+    /// Разбирает одну инструкцию: вложенный блок, print, объявление переменной,
+    /// return, присваивание или выражение с завершающей точкой с запятой.
     /// </summary>
     private Statement ParseStatement()
     {
-        if (IsIdentifier("print"))
+        if (_current.Type == TokenType.LeftBrace)
         {
-            return ParsePrintStatement();
+            return ParseBlock();
         }
 
-        return ParseExpressionStatement();
-    }
+        if (IsIdentifier("print") && Peek(1).Type == TokenType.LeftParenthesis)
+        {
+            Advance();
+            Match(TokenType.LeftParenthesis);
+            Expression value = ParseExpression();
+            Match(TokenType.RightParenthesis);
+            Match(TokenType.Semicolon);
+            return new PrintStatement(value);
+        }
 
-    /// <summary>
-    /// Разбирает инструкцию вывода.
-    /// Правило:
-    ///     print_statement = "print", "(", expression, ")", ";" ;
-    /// </summary>
-    private PrintStatement ParsePrintStatement()
-    {
-        Advance();
-        Match(TokenType.LeftParenthesis);
-        Expression value = ParseExpression();
-        Match(TokenType.RightParenthesis);
-        Match(TokenType.Semicolon);
+        if (_current.Type == TokenType.IntKeyword)
+        {
+            Advance();
+            string name = Match(TokenType.Identifier).Value!.ToString();
+            EnsureVariableNameIsAllowed(name);
+            Expression? initializer = null;
 
-        return new PrintStatement(value);
-    }
+            if (_current.Type == TokenType.Assign)
+            {
+                Advance();
+                initializer = ParseExpression();
+            }
 
-    /// <summary>
-    /// Разбирает инструкцию-выражение.
-    /// Правило:
-    ///     expression_statement = expression, ";" ;
-    /// </summary>
-    private ExpressionStatement ParseExpressionStatement()
-    {
+            Match(TokenType.Semicolon);
+            return new VariableDeclarationStatement(name, initializer);
+        }
+
+        if (_current.Type == TokenType.ReturnKeyword)
+        {
+            Advance();
+            Expression? value = _current.Type == TokenType.Semicolon ? null : ParseExpression();
+            Match(TokenType.Semicolon);
+            return new ReturnStatement(value);
+        }
+
+        if (_current.Type == TokenType.Identifier && Peek(1).Type == TokenType.Assign)
+        {
+            string name = _current.Value!.ToString();
+            Advance();
+            Match(TokenType.Assign);
+            Expression value = ParseExpression();
+            Match(TokenType.Semicolon);
+            return new AssignmentStatement(name, value);
+        }
+
         Expression expression = ParseExpression();
         Match(TokenType.Semicolon);
-
         return new ExpressionStatement(expression);
     }
 
     /// <summary>
-    /// Разбирает выражение.
-    /// Правило:
-    ///     expression = additive_expression ;
+    /// Точка входа разбора выражения; выражения начинаются с уровня сложения и вычитания.
+    /// Правило: expression = additive_expression ;
     /// </summary>
     private Expression ParseExpression()
     {
@@ -157,151 +235,107 @@ public sealed class Parser
     }
 
     /// <summary>
-    /// Разбирает операторы сложения и вычитания.
-    /// Правило:
-    ///     additive_expression = multiplicative_expression,
-    ///         { ( "+" | "-" ), multiplicative_expression } ;
+    /// Разбирает сложение и вычитание с левоассоциативным объединением операндов.
     /// </summary>
     private Expression ParseAdditiveExpression()
     {
         Expression left = ParseMultiplicativeExpression();
 
-        while (true)
+        while (_current.Type is TokenType.Plus or TokenType.Minus)
         {
-            switch (_current.Type)
-            {
-                case TokenType.Plus:
-                    Advance();
-                    left = new BinaryExpression(BinaryOperator.Add, left, ParseMultiplicativeExpression());
-                    break;
+            TokenType operation = _current.Type;
+            Advance();
 
-                case TokenType.Minus:
-                    Advance();
-                    left = new BinaryExpression(BinaryOperator.Subtract, left, ParseMultiplicativeExpression());
-                    break;
-
-                default:
-                    return left;
-            }
+            left = new BinaryExpression(
+                operation == TokenType.Plus ? BinaryOperator.Add : BinaryOperator.Subtract,
+                left,
+                ParseMultiplicativeExpression());
         }
+
+        return left;
     }
 
     /// <summary>
-    /// Разбирает операторы умножения, деления и взятия остатка.
-    /// Правило:
-    ///     multiplicative_expression = unary_expression,
-    ///         { ( "*" | "/" | "%" ), unary_expression } ;
+    /// Разбирает умножение, деление и остаток от деления.
     /// </summary>
     private Expression ParseMultiplicativeExpression()
     {
         Expression left = ParseUnaryExpression();
 
-        while (true)
+        while (_current.Type is TokenType.Star or TokenType.Slash or TokenType.Percent)
         {
-            switch (_current.Type)
+            TokenType operation = _current.Type;
+            Advance();
+
+            BinaryOperator op = operation switch
             {
-                case TokenType.Star:
-                    Advance();
-                    left = new BinaryExpression(BinaryOperator.Multiply, left, ParseUnaryExpression());
-                    break;
+                TokenType.Star => BinaryOperator.Multiply,
+                TokenType.Slash => BinaryOperator.Divide,
+                _ => BinaryOperator.Modulo,
+            };
 
-                case TokenType.Slash:
-                    Advance();
-                    left = new BinaryExpression(BinaryOperator.Divide, left, ParseUnaryExpression());
-                    break;
-
-                case TokenType.Percent:
-                    Advance();
-                    left = new BinaryExpression(BinaryOperator.Modulo, left, ParseUnaryExpression());
-                    break;
-
-                default:
-                    return left;
-            }
+            left = new BinaryExpression(op, left, ParseUnaryExpression());
         }
+
+        return left;
     }
 
     /// <summary>
-    /// Разбирает унарный плюс и минус.
-    /// Правило:
-    ///     unary_expression = ( "+" | "-" ), unary_expression
-    ///         | primary_expression ;
+    /// Разбирает унарный плюс и минус либо передаёт управление разбору первичного выражения.
     /// </summary>
     private Expression ParseUnaryExpression()
     {
-        switch (_current.Type)
+        if (_current.Type == TokenType.Plus)
         {
-            case TokenType.Plus:
-                Advance();
-                return new UnaryExpression(UnaryOperator.Plus, ParseUnaryExpression());
-
-            case TokenType.Minus:
-                Advance();
-                return new UnaryExpression(UnaryOperator.Minus, ParseUnaryExpression());
-
-            default:
-                return ParsePrimaryExpression();
+            Advance();
+            return new UnaryExpression(UnaryOperator.Plus, ParseUnaryExpression());
         }
+
+        if (_current.Type == TokenType.Minus)
+        {
+            Advance();
+            return new UnaryExpression(UnaryOperator.Minus, ParseUnaryExpression());
+        }
+
+        return ParsePrimaryExpression();
     }
 
     /// <summary>
-    /// Разбирает элементарные выражения.
-    /// Правило:
-    ///     primary_expression = integer_literal
-    ///         | "(", expression, ")"
-    ///         | sqrt_call | abs_call | min_call | max_call | read_int_call ;
+    /// Разбирает литерал, выражение в скобках, переменную или вызов функции.
+    /// Имена функций и переменных различаются по наличию списка аргументов.
     /// </summary>
     private Expression ParsePrimaryExpression()
     {
-        switch (_current.Type)
+        if (_current.Type == TokenType.IntLiteral)
         {
-            case TokenType.IntLiteral:
-                {
-                    int value = (int)_current.Value!.Value;
-                    Advance();
-                    return new IntLiteralExpression(value);
-                }
-
-            case TokenType.LeftParenthesis:
-                {
-                    Advance();
-                    Expression expression = ParseExpression();
-                    Match(TokenType.RightParenthesis);
-                    return expression;
-                }
-
-            case TokenType.Identifier:
-                return ParseCallExpression();
-
-            default:
-                throw new ParserException(
-                    $"Unexpected lexeme {_current} where expected IntLiteral, LeftParenthesis or Identifier");
+            int value = (int)_current.Value!.Value;
+            Advance();
+            return new IntLiteralExpression(value);
         }
-    }
 
-    /// <summary>
-    /// Разбирает вызов встроенной функции.
-    /// Правила:
-    ///     sqrt_call = "sqrt", "(", expression, ")" ;
-    ///     abs_call = "abs", "(", expression, ")" ;
-    ///     min_call = "min", "(", expression, ",", expression, ")" ;
-    ///     max_call = "max", "(", expression, ",", expression, ")" ;
-    ///     read_int_call = "readInt", "(", ")" ;
-    /// Имя функции и число аргументов проверяются по таблице встроенных функций.
-    /// </summary>
-    private CallExpression ParseCallExpression()
-    {
-        Token identifier = Match(TokenType.Identifier);
-        string name = identifier.Value!.ToString();
-
-        if (!BuiltinArities.TryGetValue(name, out int expectedCount))
+        if (_current.Type == TokenType.LeftParenthesis)
         {
-            throw new ParserException($"Unknown function '{name}'.");
+            Advance();
+            Expression value = ParseExpression();
+            Match(TokenType.RightParenthesis);
+            return value;
+        }
+
+        if (_current.Type != TokenType.Identifier)
+        {
+            throw new ParserException($"Unexpected lexeme {_current} where expected expression.");
+        }
+
+        string name = Match(TokenType.Identifier).Value!.ToString();
+
+        if (_current.Type != TokenType.LeftParenthesis)
+        {
+            return new VariableExpression(name);
         }
 
         Match(TokenType.LeftParenthesis);
-
         List<Expression> arguments = new List<Expression>();
+
         if (_current.Type != TokenType.RightParenthesis)
         {
             arguments.Add(ParseExpression());
@@ -314,37 +348,227 @@ public sealed class Parser
         }
 
         Match(TokenType.RightParenthesis);
-
-        if (name is "min" or "max")
-        {
-            if (arguments.Count == 0)
-            {
-                throw new ParserException($"Function '{name}' expects at least one argument.");
-            }
-        }
-        else if (arguments.Count != expectedCount)
-        {
-            throw new ParserException(
-                $"Function '{name}' expects {expectedCount.ToString(CultureInfo.InvariantCulture)} argument(s) but got {arguments.Count.ToString(CultureInfo.InvariantCulture)}.");
-        }
-
         return new CallExpression(name, arguments);
     }
 
     /// <summary>
-    /// Проверяет, что текущая лексема — идентификатор с заданным именем.
+    /// Выполняет семантическую проверку таблицы функций, областей видимости,
+    /// типов возврата и вызовов встроенных и пользовательских функций.
     /// </summary>
+    private static void ValidateProgram(Program program)
+    {
+        Dictionary<string, FunctionDeclaration> functions = program.Declarations
+            .Cast<FunctionDeclaration>()
+            .ToDictionary(function => function.Name, StringComparer.Ordinal);
+
+        foreach (FunctionDeclaration function in functions.Values)
+        {
+            HashSet<string> parameters = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Parameter parameter in function.Parameters)
+            {
+                if (!parameters.Add(parameter.Name))
+                {
+                    throw new ParserException(
+                        $"Parameter '{parameter.Name}' is declared more than once in function '{function.Name}'.");
+                }
+            }
+
+            ValidateBlock(function.Body, parameters, functions, function.ReturnType, parameters);
+        }
+    }
+
+    /// <summary>
+    /// Проверяет инструкции блока и поддерживает лексические области видимости.
+    /// Параметры передаются как имена, уже объявленные в области тела функции.
+    /// </summary>
+    private static void ValidateBlock(
+        BlockStatement block,
+        HashSet<string> outerVariables,
+        IReadOnlyDictionary<string, FunctionDeclaration> functions,
+        FunctionReturnType returnType,
+        IEnumerable<string>? namesDeclaredInCurrentScope = null)
+    {
+        HashSet<string> variables = new HashSet<string>(outerVariables, StringComparer.Ordinal);
+        HashSet<string> declaredHere = namesDeclaredInCurrentScope is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(namesDeclaredInCurrentScope, StringComparer.Ordinal);
+
+        foreach (Statement statement in block.Statements)
+        {
+            switch (statement)
+            {
+                case BlockStatement nestedBlock:
+                    ValidateBlock(nestedBlock, variables, functions, returnType);
+                    break;
+
+                case VariableDeclarationStatement declaration:
+                    if (declaration.Initializer is not null)
+                    {
+                        ValidateExpression(declaration.Initializer, variables, functions);
+                    }
+
+                    if (!declaredHere.Add(declaration.Name))
+                    {
+                        throw new ParserException($"Variable '{declaration.Name}' is already declared in this scope.");
+                    }
+
+                    variables.Add(declaration.Name);
+                    break;
+
+                case AssignmentStatement assignment:
+                    if (!variables.Contains(assignment.Name))
+                    {
+                        throw new ParserException($"Undefined variable '{assignment.Name}'.");
+                    }
+
+                    ValidateExpression(assignment.Value, variables, functions);
+                    break;
+
+                case PrintStatement print:
+                    ValidateExpression(print.Value, variables, functions);
+                    break;
+
+                case ExpressionStatement expression:
+                    ValidateExpression(expression.Expression, variables, functions, true);
+                    break;
+
+                case ReturnStatement returnStatement:
+                    if (returnType == FunctionReturnType.Void && returnStatement.Value is not null)
+                    {
+                        throw new ParserException("A void function cannot return a value.");
+                    }
+
+                    if (returnType == FunctionReturnType.Int && returnStatement.Value is null)
+                    {
+                        throw new ParserException("An int function must return a value.");
+                    }
+
+                    if (returnStatement.Value is not null)
+                    {
+                        ValidateExpression(returnStatement.Value, variables, functions);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Проверяет переменные, арность вызовов и использование void-функций.
+    /// void-вызов разрешён только как самостоятельная инструкция-выражение.
+    /// </summary>
+    private static void ValidateExpression(
+        Expression expression,
+        HashSet<string> variables,
+        IReadOnlyDictionary<string, FunctionDeclaration> functions,
+        bool allowVoidResult = false)
+    {
+        switch (expression)
+        {
+            case VariableExpression variable:
+                if (!variables.Contains(variable.Name))
+                {
+                    throw new ParserException($"Undefined variable '{variable.Name}'.");
+                }
+
+                break;
+
+            case UnaryExpression unary:
+                ValidateExpression(unary.Operand, variables, functions);
+                break;
+
+            case BinaryExpression binary:
+                ValidateExpression(binary.Left, variables, functions);
+                ValidateExpression(binary.Right, variables, functions);
+                break;
+
+            case CallExpression call:
+                ValidateCall(call, variables, functions, allowVoidResult);
+                break;
+        }
+    }
+
+    private static void ValidateCall(
+        CallExpression call,
+        HashSet<string> variables,
+        IReadOnlyDictionary<string, FunctionDeclaration> functions,
+        bool allowVoidResult)
+    {
+        if (call.Name == "main")
+        {
+            throw new ParserException("The entry-point function 'main' cannot be called.");
+        }
+
+        if (BuiltinArities.TryGetValue(call.Name, out int builtinArity))
+        {
+            bool hasInvalidArity = builtinArity >= 0
+                ? call.Arguments.Count != builtinArity
+                : call.Arguments.Count == 0;
+
+            if (hasInvalidArity)
+            {
+                throw new ParserException($"Function '{call.Name}' has invalid number of arguments.");
+            }
+        }
+        else if (functions.TryGetValue(call.Name, out FunctionDeclaration? function) && function is not null)
+        {
+            if (function.Parameters.Count != call.Arguments.Count)
+            {
+                throw new ParserException(
+                    $"Function '{call.Name}' expects {function.Parameters.Count} argument(s).");
+            }
+
+            if (function.ReturnType == FunctionReturnType.Void && !allowVoidResult)
+            {
+                throw new ParserException(
+                    $"Void function '{call.Name}' can only be called as a standalone expression statement.");
+            }
+        }
+        else
+        {
+            throw new ParserException($"Unknown function '{call.Name}'.");
+        }
+
+        foreach (Expression argument in call.Arguments)
+        {
+            ValidateExpression(argument, variables, functions);
+        }
+    }
+
+    /// <summary>
+    /// Проверяет, является ли текущая лексема идентификатором с указанным именем.
+    /// </summary>
+    private static void EnsureVariableNameIsAllowed(string name)
+    {
+        if (name == "print")
+        {
+            throw new ParserException("The name 'print' is reserved for the output statement.");
+        }
+    }
+
     private bool IsIdentifier(string name)
     {
         return _current.Type == TokenType.Identifier && _current.Value?.ToString() == name;
     }
 
     /// <summary>
-    /// Читает ожидаемую лексему либо бросает исключение, если встретит иную лексему.
+    /// Возвращает лексему со смещением от текущей позиции, не меняя позицию парсера.
+    /// Если запрошенная позиция выходит за список, возвращает последнюю лексему.
+    /// </summary>
+    private Token Peek(int offset)
+    {
+        return _index + offset < _tokens.Count ? _tokens[_index + offset] : _tokens[^1];
+    }
+
+    /// <summary>
+    /// Проверяет тип текущей лексемы, возвращает её и переходит к следующей.
+    /// При несовпадении ожидаемого и фактического типов выбрасывает ParserException.
     /// </summary>
     private Token Match(TokenType expected)
     {
         Token token = _current;
+
         if (token.Type != expected)
         {
             throw new ParserException($"Unexpected lexeme {token} where expected {expected}");
@@ -355,7 +579,7 @@ public sealed class Parser
     }
 
     /// <summary>
-    /// Переходит к следующему токену.
+    /// Перемещает текущую позицию на следующую лексему, не выходя за конец списка.
     /// </summary>
     private void Advance()
     {

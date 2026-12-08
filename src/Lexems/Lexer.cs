@@ -20,6 +20,7 @@ public sealed class Lexer
         { "elif", TokenType.ElifKeyword },
         { "while", TokenType.WhileKeyword },
         { "exception", TokenType.ExceptionKeyword },
+        { "return", TokenType.ReturnKeyword },
     };
 
     private readonly TextScanner _scanner;

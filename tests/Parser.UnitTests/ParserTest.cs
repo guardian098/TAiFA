@@ -87,6 +87,8 @@ public class ParserTest
             { "void main() { print(2 + 3); }", "(func main {(print (+ 2 3))})" },
             { "void main() { 7 + 3; }", "(func main {(expr (+ 7 3))})" },
             { "void main() { print(1); print(2); }", "(func main {(print 1)(print 2)})" },
+            { "void main() { int value = 2; value = value + 3; return; }", "(func main {(var value 2)(= value (+ value 3))(return)})" },
+            { "void main() { { } }", "(func main {{}})" },
         };
     }
 

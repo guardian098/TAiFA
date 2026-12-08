@@ -1,6 +1,7 @@
 <Project>
     <PropertyGroup>
         <NuGetAudit>false</NuGetAudit>
+        <LangVersion>14</LangVersion>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <_SkipUpgradeNetAnalyzersNuGetWarning>true</_SkipUpgradeNetAnalyzersNuGetWarning>
     </PropertyGroup>

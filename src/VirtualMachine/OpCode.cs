@@ -16,4 +16,10 @@ public enum OpCode
     Max,
     Print,
     Read,
+    Load,
+    Store,
+    Call,
+    Return,
+    Jump,
+    Halt,
 }
