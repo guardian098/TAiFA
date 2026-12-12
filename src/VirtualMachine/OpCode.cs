@@ -20,6 +20,5 @@ public enum OpCode
     Store,
     Call,
     Return,
-    Jump,
     Halt,
 }

@@ -1,4 +1,5 @@
 using Ast;
+
 using VirtualMachine;
 
 namespace VmCodegen;
@@ -44,9 +45,9 @@ public sealed class CodeGenerator : IAstVisitor
             }
         }
 
-        if (!_functions.TryGetValue("main", out FunctionDeclaration? main) || main is null)
+        if (!_functions.TryGetValue(Builtins.EntryPointName, out FunctionDeclaration? main) || main is null)
         {
-            throw new ArgumentException("Missing main function.", nameof(program));
+            throw new ArgumentException($"Missing {Builtins.EntryPointName} function.", nameof(program));
         }
 
         CompileFunction(main, true);
@@ -60,7 +61,7 @@ public sealed class CodeGenerator : IAstVisitor
         {
             FunctionDeclaration function = (FunctionDeclaration)item;
 
-            if (function.Name != "main")
+            if (function.Name != Builtins.EntryPointName)
             {
                 CompileFunction(function, false);
             }
@@ -84,7 +85,7 @@ public sealed class CodeGenerator : IAstVisitor
 
     public void Visit(FunctionDeclaration declaration)
     {
-        CompileFunction(declaration, declaration.Name == "main");
+        CompileFunction(declaration, declaration.Name == Builtins.EntryPointName);
     }
 
     public void Visit(BlockStatement statement)
@@ -191,7 +192,8 @@ public sealed class CodeGenerator : IAstVisitor
         {
             if (function.Parameters.Count != expression.Arguments.Count)
             {
-                throw new ArgumentException($"Function '{expression.Name}' expects {function.Parameters.Count} argument(s).");
+                throw new ArgumentException(
+                    $"Function '{expression.Name}' expects {function.Parameters.Count} argument(s).");
             }
 
             foreach (Expression argument in expression.Arguments)
@@ -205,33 +207,44 @@ public sealed class CodeGenerator : IAstVisitor
             return;
         }
 
-        OpCode builtin = expression.Name switch
+        if (Builtins.Arities.TryGetValue(expression.Name, out int builtinArity))
         {
-            "sqrt" when expression.Arguments.Count == 1 => OpCode.Sqrt,
-            "abs" when expression.Arguments.Count == 1 => OpCode.Abs,
-            "min" when expression.Arguments.Count > 0 => OpCode.Min,
-            "max" when expression.Arguments.Count > 0 => OpCode.Max,
-            "readInt" when expression.Arguments.Count == 0 => OpCode.Read,
-            "sqrt" or "abs" or "min" or "max" or "readInt" =>
-                throw new ArgumentException($"Function '{expression.Name}' has invalid number of arguments."),
-            _ => throw new ArgumentException($"Unknown function '{expression.Name}'."),
-        };
+            bool hasInvalidArity = builtinArity >= 0
+                ? expression.Arguments.Count != builtinArity
+                : expression.Arguments.Count == 0;
 
-        foreach (Expression argument in expression.Arguments)
-        {
-            argument.Accept(this);
+            if (hasInvalidArity)
+            {
+                throw new ArgumentException($"Function '{expression.Name}' has invalid number of arguments.");
+            }
+
+            foreach (Expression argument in expression.Arguments)
+            {
+                argument.Accept(this);
+            }
+
+            OpCode builtin = expression.Name switch
+            {
+                Builtins.Sqrt => OpCode.Sqrt,
+                Builtins.Abs => OpCode.Abs,
+                Builtins.Min => OpCode.Min,
+                Builtins.Max => OpCode.Max,
+                Builtins.ReadInt => OpCode.Read,
+                _ => throw new InvalidOperationException($"Unknown builtin '{expression.Name}'."),
+            };
+
+            int operand = 0;
+            if ((expression.Name == Builtins.Min || expression.Name == Builtins.Max)
+                && expression.Arguments.Count != 2)
+            {
+                operand = expression.Arguments.Count;
+            }
+
+            _instructions.Add(new Instruction(builtin, operand));
+            return;
         }
 
-        // sqrt и abs не используют операнд для хранения количества аргументов.
-        // min и max сохраняют количество аргументов только для нетипичного количества.
-        int operand = 0;
-
-        if ((expression.Name is "min" or "max") && expression.Arguments.Count != 2)
-        {
-            operand = expression.Arguments.Count;
-        }
-
-        _instructions.Add(new Instruction(builtin, operand));
+        throw new ArgumentException($"Unknown function '{expression.Name}'.");
     }
 
     private void CompileFunction(FunctionDeclaration function, bool isMain)

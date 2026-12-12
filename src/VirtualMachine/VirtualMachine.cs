@@ -102,14 +102,6 @@ public class VirtualMachine
                     case OpCode.Store:
                         SetLocal(instruction.Operand, Pop());
                         break;
-                    case OpCode.Jump:
-                        if (_locals.Length == 0)
-                        {
-                            _locals = new int[instruction.Operand2];
-                        }
-
-                        _ip = instruction.Operand;
-                        break;
                     case OpCode.Call:
                         Call(instruction);
                         break;

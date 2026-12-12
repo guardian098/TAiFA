@@ -1,4 +1,5 @@
 ﻿using Ast;
+
 using Lexems;
 
 namespace Parser;
@@ -60,7 +61,7 @@ public sealed class Parser
                 throw new ParserException($"Function '{function.Name}' is declared more than once.");
             }
 
-            if (function.Name == "main")
+            if (function.Name == Builtins.EntryPointName)
             {
                 hasMain = true;
             }
@@ -72,7 +73,7 @@ public sealed class Parser
 
         if (!hasMain)
         {
-            throw new ParserException("Program must declare 'void main()'.");
+            throw new ParserException($"Program must declare 'void {Builtins.EntryPointName}()'.");
         }
 
         Program program = new Program(declarations);
@@ -103,8 +104,7 @@ public sealed class Parser
         }
 
         string name = Match(TokenType.Identifier).Value!.ToString();
-
-        if (name == "print" || BuiltinArities.ContainsKey(name))
+        if (name == Builtins.Print || Builtins.Arities.ContainsKey(name))
         {
             throw new ParserException($"Function name '{name}' is reserved.");
         }
@@ -175,7 +175,7 @@ public sealed class Parser
             return ParseBlock();
         }
 
-        if (IsIdentifier("print") && Peek(1).Type == TokenType.LeftParenthesis)
+        if (IsIdentifier(Builtins.Print) && Peek(1).Type == TokenType.LeftParenthesis)
         {
             Advance();
             Match(TokenType.LeftParenthesis);
@@ -495,17 +495,16 @@ public sealed class Parser
         IReadOnlyDictionary<string, FunctionDeclaration> functions,
         bool allowVoidResult)
     {
-        if (call.Name == "main")
+        if (call.Name == Builtins.EntryPointName)
         {
-            throw new ParserException("The entry-point function 'main' cannot be called.");
+            throw new ParserException($"The entry-point function '{Builtins.EntryPointName}' cannot be called.");
         }
 
-        if (BuiltinArities.TryGetValue(call.Name, out int builtinArity))
+        if (Builtins.Arities.TryGetValue(call.Name, out int builtinArity))
         {
             bool hasInvalidArity = builtinArity >= 0
                 ? call.Arguments.Count != builtinArity
                 : call.Arguments.Count == 0;
-
             if (hasInvalidArity)
             {
                 throw new ParserException($"Function '{call.Name}' has invalid number of arguments.");
@@ -541,9 +540,9 @@ public sealed class Parser
     /// </summary>
     private static void EnsureVariableNameIsAllowed(string name)
     {
-        if (name == "print")
+        if (name == Builtins.Print)
         {
-            throw new ParserException("The name 'print' is reserved for the output statement.");
+            throw new ParserException($"The name '{Builtins.Print}' is reserved for the output statement.");
         }
     }
 
