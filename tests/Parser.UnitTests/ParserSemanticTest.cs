@@ -30,7 +30,7 @@ public class ParserSemanticTest
             { "void main() { { int value = 1; } print(value); }", "Undefined variable 'value'" },
             { "void main() { int value = 1; int value = 2; }", "already declared in this scope" },
             { "int identity(int value) { int value = 2; return value; } void main() { }", "already declared in this scope" },
-            { "int identity(int value, int value) { return value; } void main() { }", "duplicate parameter names" },
+            { "int identity(int value, int value) { return value; } void main() { }", "Parameter 'value' is declared more than once" },
             { "int calculate() { return; } void main() { }", "must return a value" },
             { "void announce() { return 1; } void main() { }", "cannot return a value" },
             { "void announce() { } void main() { print(announce()); }", "standalone expression statement" },

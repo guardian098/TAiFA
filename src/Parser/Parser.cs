@@ -6,15 +6,6 @@ namespace Parser;
 
 public sealed class Parser
 {
-    private static readonly Dictionary<string, int> BuiltinArities = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        { "sqrt", 1 },
-        { "abs", 1 },
-        { "min", -1 },
-        { "max", -1 },
-        { "readInt", 0 },
-    };
-
     private readonly IReadOnlyList<Token> _tokens;
     private int _index;
     private Token _current;
@@ -133,14 +124,10 @@ public sealed class Parser
 
         Match(TokenType.RightParenthesis);
 
-        if (name == "main" && (returnType != FunctionReturnType.Void || parameters.Count != 0))
+        if (name == Builtins.EntryPointName && (returnType != FunctionReturnType.Void || parameters.Count != 0))
         {
-            throw new ParserException("The main function must have signature 'void main()'.");
-        }
-
-        if (parameters.Select(parameter => parameter.Name).Distinct(StringComparer.Ordinal).Count() != parameters.Count)
-        {
-            throw new ParserException($"Function '{name}' has duplicate parameter names.");
+            throw new ParserException(
+                $"The {Builtins.EntryPointName} function must have signature 'void {Builtins.EntryPointName}()'.");
         }
 
         return new FunctionDeclaration(returnType, name, parameters, ParseBlock());
@@ -502,10 +489,7 @@ public sealed class Parser
 
         if (Builtins.Arities.TryGetValue(call.Name, out int builtinArity))
         {
-            bool hasInvalidArity = builtinArity >= 0
-                ? call.Arguments.Count != builtinArity
-                : call.Arguments.Count == 0;
-            if (hasInvalidArity)
+            if (!Builtins.IsValidArity(builtinArity, call.Arguments.Count))
             {
                 throw new ParserException($"Function '{call.Name}' has invalid number of arguments.");
             }

@@ -209,11 +209,7 @@ public sealed class CodeGenerator : IAstVisitor
 
         if (Builtins.Arities.TryGetValue(expression.Name, out int builtinArity))
         {
-            bool hasInvalidArity = builtinArity >= 0
-                ? expression.Arguments.Count != builtinArity
-                : expression.Arguments.Count == 0;
-
-            if (hasInvalidArity)
+            if (!Builtins.IsValidArity(builtinArity, expression.Arguments.Count))
             {
                 throw new ArgumentException($"Function '{expression.Name}' has invalid number of arguments.");
             }

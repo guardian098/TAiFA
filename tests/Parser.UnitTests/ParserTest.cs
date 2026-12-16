@@ -88,6 +88,7 @@ public class ParserTest
             { "void main() { 7 + 3; }", "(func main {(expr (+ 7 3))})" },
             { "void main() { print(1); print(2); }", "(func main {(print 1)(print 2)})" },
             { "void main() { int value = 2; value = value + 3; return; }", "(func main {(var value 2)(= value (+ value 3))(return)})" },
+            { "void main() { int value; }", "(func main {(var value)})" },
             { "void main() { { } }", "(func main {{}})" },
         };
     }
@@ -144,6 +145,7 @@ public class ParserTest
             { "void main() { min(3, 5); }", "(func main {(expr (min 3 5))})" },
             { "void main() { max(3, 5); }", "(func main {(expr (max 3 5))})" },
             { "void main() { max(9, 2, 7, 4); }", "(func main {(expr (max 9 2 7 4))})" },
+            { "void main() { min(42); max(42); }", "(func main {(expr (min 42))(expr (max 42))})" },
             { "void main() { min(sqrt(16), abs(-5)); }", "(func main {(expr (min (sqrt 16) (abs (- 5))))})" },
             { "void main() { sqrt(16) + 1; }", "(func main {(expr (+ (sqrt 16) 1))})" },
         };

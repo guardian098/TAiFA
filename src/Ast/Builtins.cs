@@ -20,4 +20,11 @@ public static class Builtins
         { Max, -1 },
         { ReadInt, 0 },
     };
+
+    public static bool IsValidArity(int arity, int argumentCount)
+    {
+        return arity >= 0
+            ? argumentCount == arity
+            : argumentCount != 0;
+    }
 }
